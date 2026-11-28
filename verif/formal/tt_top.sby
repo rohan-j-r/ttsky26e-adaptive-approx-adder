@@ -1,0 +1,22 @@
+# Formal proof of the Tiny Tapeout bus-interface properties (k-induction).
+# Run:  sby -f tt_top.sby
+[options]
+mode prove
+depth 8
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal carry_chain.sv exact_adder.sv approx_adder.sv adaptive_classifier.sv adaptive_adder.sv project.sv
+read -formal tt_props.sv
+prep -top tt_props
+
+[files]
+../../src/carry_chain.sv
+../../src/exact_adder.sv
+../../src/approx_adder.sv
+../../src/adaptive_classifier.sv
+../../src/adaptive_adder.sv
+../../src/project.sv
+tt_props.sv

@@ -15,3 +15,10 @@ test/gate_level_netlist.v
 # analysis build products
 analysis/*.bin
 analysis/*.exe
+
+# verification build products
+verif/exhaustive/build/
+verif/formal/adders/
+verif/formal/tt_top/
+verif/tb/*.vvp
+verif/tb/*.log

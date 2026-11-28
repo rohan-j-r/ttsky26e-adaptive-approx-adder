@@ -135,6 +135,10 @@ async def add_and_check(dut, a, b, arch, force_en=False, force_level=0):
 async def start(dut):
     clock = Clock(dut.clk, 10, unit="us")
     cocotb.start_soon(clock.start())
+    await reset(dut)
+
+
+async def reset(dut):
     dut.ena.value = 1
     dut.ui_in.value = 0
     dut.uio_in.value = 0
@@ -241,3 +245,68 @@ async def test_ena_gating(dut):
     assert (u(dut.uo_out) >> 4) & 1 == 1
     exp, _ = ref_model(0x0102, 0x0304, ARCH_ADAPTIVE)
     assert await read(dut, CMD_READ_SUM_LO) == exp & 0xFF
+
+
+@cocotb.test()
+async def test_all_opcodes_bus_direction(dut):
+    """uio_oe for every one of the 16 opcodes; reserved opcodes change nothing."""
+    await start(dut)
+    await set_config(dut, ARCH_FIXED)
+    await add_and_check(dut, 0x1357, 0x2468, ARCH_FIXED)
+    before = (u(dut.uo_out), await read(dut, CMD_READ_SUM_LO), await read(dut, CMD_READ_SUM_HI),
+              await read(dut, CMD_READ_CONFIG))
+    for op in range(16):
+        dut.uio_in.value = 0
+        dut.ui_in.value = op
+        await ClockCycles(dut.clk, 2)
+        dut.ui_in.value = op | STB
+        await ClockCycles(dut.clk, SYNC_CYCLES)
+        exp_oe = 0xFF if op in READ_CMDS else 0x00
+        assert u(dut.uio_oe) == exp_oe, f"opcode {op:#x}: uio_oe={u(dut.uio_oe):#04x}"
+        dut.ui_in.value = op
+        await ClockCycles(dut.clk, SYNC_CYCLES)
+        assert u(dut.uio_oe) == 0x00
+    # Reserved opcodes 0xB..0xF (and NOP) must not have changed any state.
+    # (0x1-0x5, 0x9 above ran with DATA = 0, so re-establish and compare only
+    # after a clean sequence that skips them.)
+    await reset(dut)
+    await set_config(dut, ARCH_FIXED)
+    await add_and_check(dut, 0x1357, 0x2468, ARCH_FIXED)
+    for op in [CMD_NOP] + list(range(0xB, 0x10)):
+        await issue(dut, op, 0xA5)
+    after = (u(dut.uo_out), await read(dut, CMD_READ_SUM_LO), await read(dut, CMD_READ_SUM_HI),
+             await read(dut, CMD_READ_CONFIG))
+    assert after == before, f"reserved opcode changed state: {before} -> {after}"
+
+
+@cocotb.test()
+async def test_arch3_and_strobe_hold(dut):
+    """ARCH=3 (reserved) behaves as adaptive; a long STB executes only once."""
+    await start(dut)
+    await issue(dut, CMD_SET_CONFIG, 0x03)
+    assert await read(dut, CMD_READ_CONFIG) == 0x03
+    await load(dut, 0x0001, 0x00FF)
+    await issue(dut, CMD_EXECUTE)
+    exp, lvl = ref_model(0x0001, 0x00FF, ARCH_ADAPTIVE)
+    assert u(dut.uo_out) & 0x7 == lvl
+    lo = await read(dut, CMD_READ_SUM_LO)
+    hi = await read(dut, CMD_READ_SUM_HI)
+    assert (hi << 8) | lo == exp & 0xFFFF
+
+    # Hold STB high for many cycles while DATA changes: only the value present
+    # at the synchronised rising edge may be captured.
+    dut.ui_in.value = CMD_LOAD_A_LO
+    dut.uio_in.value = 0x11
+    await ClockCycles(dut.clk, 2)
+    dut.ui_in.value = CMD_LOAD_A_LO | STB
+    await ClockCycles(dut.clk, SYNC_CYCLES)
+    dut.uio_in.value = 0x99           # protocol violation: data changes during STB
+    await ClockCycles(dut.clk, 20)
+    dut.ui_in.value = CMD_LOAD_A_LO
+    await ClockCycles(dut.clk, SYNC_CYCLES)
+    await issue(dut, CMD_LOAD_A_HI, 0x00)
+    await issue(dut, CMD_LOAD_B_LO, 0x00)
+    await issue(dut, CMD_LOAD_B_HI, 0x00)
+    await issue(dut, CMD_SET_CONFIG, ARCH_EXACT)
+    await issue(dut, CMD_EXECUTE)
+    assert await read(dut, CMD_READ_SUM_LO) == 0x11, "LOAD executed more than once per strobe"

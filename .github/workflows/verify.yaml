@@ -1,0 +1,80 @@
+name: verify
+# Stage 3 verification of the arithmetic cores and the bus interface:
+#   lint        : Verilator -Wall lint of all RTL
+#   sv_tb       : self-checking SystemVerilog testbench (Icarus Verilog)
+#   formal      : SymbiYosys proofs for all inputs (cores + TT interface)
+#   exhaustive  : Verilator sweep of all 2^32 operand pairs, cross-checked
+#                 against the C analysis model
+on: [push, workflow_dispatch]
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Verilator
+        run: sudo apt-get update && sudo apt-get install -y verilator
+      - name: Lint (Verilator -Wall)
+        run: |
+          verilator --version
+          verilator --lint-only -Wall -Wno-DECLFILENAME --top-module tt_um_rohan_j_r_adaptive_adder \
+            src/carry_chain.sv src/exact_adder.sv src/approx_adder.sv \
+            src/adaptive_classifier.sv src/adaptive_adder.sv src/project.sv
+
+  sv_tb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Run SystemVerilog testbench
+        run: make -C verif/tb
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sv-testbench-log
+          path: verif/tb/tb_adders.log
+
+  formal:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+      - name: Prove arithmetic cores (all 2^32 inputs)
+        run: cd verif/formal && sby -f adders.sby
+      - name: Prove TT bus-interface properties
+        run: cd verif/formal && sby -f tt_top.sby
+      - name: Upload proof logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: formal-logs
+          path: |
+            verif/formal/adders/logfile.txt
+            verif/formal/adders/status
+            verif/formal/tt_top/logfile.txt
+            verif/formal/tt_top/status
+            verif/formal/*/engine_*/*.vcd
+
+  exhaustive:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Verilator and numpy
+        run: |
+          sudo apt-get update && sudo apt-get install -y verilator
+          pip install numpy
+      - name: Exhaustive 2^32 sweep
+        run: bash verif/exhaustive/run.sh
+      - name: Job summary
+        if: always()
+        run: cat verif/exhaustive/results/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: exhaustive-report
+          path: |
+            verif/exhaustive/results/report.md
+            verif/exhaustive/build/model_report.md

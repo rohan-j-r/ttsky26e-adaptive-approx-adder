@@ -6,7 +6,11 @@ candidate magnitude classifiers *exactly* over all 2^32 (A, B) pairs.
 Copyright (c) 2026 Rohan J Reddy
 SPDX-License-Identifier: Apache-2.0
 
-Usage:  python analyze_policies.py part0.bin part1.bin ... > results/report.md
+Usage:  python analyze_policies.py [--json expected.json] part0.bin part1.bin ... > results/report.md
+
+--json writes the exact integer statistics of the fixed (k=8) adder and of the
+selected adaptive policy (LOD, r=6). verif/exhaustive/merge_stats.py compares
+them against the Verilator RTL sweep.
 """
 import sys
 import numpy as np
@@ -84,8 +88,39 @@ def evaluate(acc, key, T):
     return res
 
 
-def main(paths):
+def expected_stats(acc):
+    """Exact integer statistics (plus float rel-error sums) for cross-checking the RTL."""
+    def pack(key, sel, j):
+        return {"cnt": int(acc["cnt"][key][sel].sum()),
+                "nz": int(acc["nz"][key][sel, j].sum()),
+                "sum_abs": int(acc["sum_abs"][key][sel, j].sum()),
+                "sum_err": int(acc["sum_err"][key][sel, j].sum()),
+                "max_abs": int(acc["max_abs"][key][sel, j].max()) if sel.any() else 0,
+                "sum_rel": float(acc["sum_rel"][key][sel, j].sum()),
+                "max_rel": float(acc["max_rel"][key][sel, j].max()) if sel.any() else 0.0}
+    allbins = np.ones(NBIN, dtype=bool)
+    out = {"fixed_k8": pack(0, allbins, 3), "adaptive_lod_r6": {}}
+    lvl = level_per_bin(thresholds("LOD", 6))
+    for l in range(5):
+        sel = lvl == l
+        if l == 0:
+            out["adaptive_lod_r6"]["0"] = {"cnt": int(acc["cnt"][0][sel].sum()), "nz": 0, "sum_abs": 0,
+                                           "sum_err": 0, "max_abs": 0, "sum_rel": 0.0, "max_rel": 0.0}
+        else:
+            out["adaptive_lod_r6"][str(l)] = pack(0, sel, l - 1)
+    return out
+
+
+def main(argv):
+    json_path = None
+    if argv and argv[0] == "--json":
+        json_path, argv = argv[1], argv[2:]
+    paths = argv
     acc = load(paths)
+    if json_path:
+        import json
+        with open(json_path, "w") as fh:
+            json.dump(expected_stats(acc), fh, indent=1)
     assert int(acc["cnt"][0].sum()) == TOTAL and int(acc["cnt"][1].sum()) == TOTAL
     out = print
 
