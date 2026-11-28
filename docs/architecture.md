@@ -187,6 +187,8 @@ All three architectures are instantiated. A config register selects which one `E
 
 ## 7. Verification plan (Stage 3)
 
+> **Done.** All layers pass in CI. See [`verif/README.md`](../verif/README.md) for the results, including the formal proofs, the 0-mismatch 2³² RTL sweep, the SV testbench and cocotb at RTL and gate level.
+
 | Layer | Tool | Coverage |
 |---|---|---|
 | Arithmetic cores vs. reference `{1'b0,A}+{1'b0,B}` and the mathematical approximate definition | SystemVerilog self-checking testbench (Icarus `-g2012`) | Directed tests (0+0, 65535+1, 65535+65535, long and no carry, alternating patterns, min/max of every class), random tests, and exhaustive low-byte × class-representative sweeps |
