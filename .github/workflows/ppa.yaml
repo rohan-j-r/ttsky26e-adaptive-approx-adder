@@ -8,6 +8,7 @@ on:
     paths:
       - "src/**"
       - "ppa/**"
+      - "!ppa/**/*.md"
       - ".github/workflows/ppa.yaml"
 
 env:

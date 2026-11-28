@@ -130,6 +130,8 @@ Hardware form: the classifier emits a **thermometer code** `{h14, h12, h10, h7}`
 
 ## 5. Expected PPA trade-offs [ESTIMATE — to be measured, not claimed]
 
+> **Measured in Stage 5:** see [`ppa/README.md`](../ppa/README.md). The adaptive adder is +16 % larger than the exact adder (AREA 0) and shows no architectural delay benefit. On small-magnitude data its adder-logic power is 9–15 % higher than exact. The fixed adder saves 16 % area and 25–49 % adder power. The switching-power hypothesis below was therefore **not confirmed**.
+
 Because the brief requires the **carry chain to stay exact**, the approximation removes logic only from the *sum* path, never from the critical carry path. Expected effects:
 
 | Metric | Fixed (k=8) vs exact | Adaptive vs exact | Reasoning |
