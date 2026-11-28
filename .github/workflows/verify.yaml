@@ -41,6 +41,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Prove arithmetic cores (all 2^32 inputs)
         run: cd verif/formal && sby -f adders.sby
       - name: Prove TT bus-interface properties

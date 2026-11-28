@@ -39,7 +39,7 @@ module adaptive_classifier #(
   localparam integer T4 = (R + 8 > W) ? W : R + 8;
 
   logic [W-1:0] o;
-  logic [W:0]   sfx;  // sfx[t] = |o[W-1:t], sfx[W] = 0
+  logic [W:0]   sfx  /*verilator split_var*/;  // sfx[t] = |o[W-1:t], sfx[W] = 0
 
   assign o      = a | b;
   assign sfx[W] = 1'b0;

@@ -213,7 +213,8 @@ module tb_adders;
              "mean E", "max |E|", "mean rel", "max rel");
     for (i = 0; i < 6; i++) begin
       if (st_cnt[i] != 0) begin
-        name = (i == 0) ? "fixed k=8" : $sformatf("adaptive L%0d", i - 1);
+        if (i == 0) name = "fixed k=8";
+        else        name = $sformatf("adaptive L%0d", i - 1);
         mean_abs = $itor(st_abs[i]) / $itor(st_cnt[i]);
         mean_rel = st_rel[i] / $itor(st_cnt[i]);
         $display("%-14s %10d %8.4f%% %12.4f %12.4f %8d %12.4e %12.4e", name, st_cnt[i],

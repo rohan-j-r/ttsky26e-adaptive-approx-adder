@@ -26,16 +26,22 @@ module carry_chain #(
 );
 
   logic [W-1:0] g;
+  // Each bit of cc depends on the previous bit. split_var tells Verilator to
+  // treat the bits separately, so it does not report a false combinational
+  // loop (UNOPTFLAT). Other tools ignore the comment.
+  logic [W:0]   cc  /*verilator split_var*/;
 
-  assign p    = a ^ b;
-  assign g    = a & b;
-  assign c[0] = 1'b0;
+  assign p     = a ^ b;
+  assign g     = a & b;
+  assign cc[0] = 1'b0;
 
   genvar i;
   generate
     for (i = 0; i < W; i = i + 1) begin : g_carry
-      assign c[i+1] = g[i] | (p[i] & c[i]);
+      assign cc[i+1] = g[i] | (p[i] & cc[i]);
     end
   endgenerate
+
+  assign c = cc;
 
 endmodule
