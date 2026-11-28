@@ -20,6 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [exact, fixed, adaptive]
+        strategy: ["AREA 0", "DELAY 0"]   # tapeout setting, timing-driven control
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -29,16 +30,17 @@ jobs:
         run: |
           pip install "librelane==${LL_VERSION}" numpy
           sudo apt-get update && sudo apt-get install -y iverilog
-      - name: Harden and analyse ${{ matrix.arch }}
+      - name: Harden and analyse ${{ matrix.arch }} (${{ matrix.strategy }})
         env:
           ARCH: ${{ matrix.arch }}
+          STRATEGY: ${{ matrix.strategy }}
           PDK_ROOT: /home/runner/pdk
         run: bash ppa/run_arch.sh
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: ppa-${{ matrix.arch }}
+          name: ppa-${{ matrix.arch }}-${{ startsWith(matrix.strategy, 'AREA') && 'area' || 'delay' }}
           path: ppa/build/${{ matrix.arch }}/out/
 
   report:
@@ -52,9 +54,11 @@ jobs:
           path: ppa-results
       - name: Collect
         run: |
-          mkdir -p r
-          for a in exact fixed adaptive; do mv "ppa-results/ppa-$a" "r/$a"; done
-          python3 ppa/collect.py r > ppa_report.md
+          for st in area delay; do
+            mkdir -p "r_$st"
+            for a in exact fixed adaptive; do mv "ppa-results/ppa-$a-$st" "r_$st/$a"; done
+          done
+          python3 ppa/collect.py r_area r_delay > ppa_report.md
           cat ppa_report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:

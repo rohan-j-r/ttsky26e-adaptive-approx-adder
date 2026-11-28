@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and analyse one architecture for the Stage 5 PPA comparison.
-#   ARCH=exact|fixed|adaptive  PDK_ROOT=<dir>  bash ppa/run_arch.sh
+#   ARCH=exact|fixed|adaptive  PDK_ROOT=<dir>  [STRATEGY="AREA 0"|"DELAY 0"]  bash ppa/run_arch.sh
 # Produces ppa/build/$ARCH/out/ with metrics, synthesis stats, congestion,
 # timing and power reports.
 #
@@ -13,13 +13,15 @@ PDK_ROOT="${PDK_ROOT:?set PDK_ROOT}"
 LL_VERSION="${LL_VERSION:-3.0.14}"
 IMAGE="ghcr.io/librelane/librelane:${LL_VERSION}"
 NVEC="${NVEC:-4000}"
+STRATEGY="${STRATEGY:-AREA 0}"
 TOP="ppa_${ARCH}"
 B="ppa/build/${ARCH}"
 OUT="${B}/out"
 mkdir -p "$OUT"
 
 echo "== LibreLane config"
-python3 ppa/make_config.py "$ARCH" "$B" > /dev/null
+python3 ppa/make_config.py "$ARCH" "$B" "$STRATEGY" > /dev/null
+echo "SYNTH_STRATEGY=$STRATEGY" > "${OUT}/strategy.txt"
 
 echo "== LibreLane ${LL_VERSION} (dockerized)"
 rm -rf "${B}/runs/ppa" && mkdir -p "${B}/runs/ppa"

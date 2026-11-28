@@ -5,13 +5,16 @@ Collect the Stage 5 PPA results of the three builds into one Markdown report.
 Copyright (c) 2026 Rohan J Reddy
 SPDX-License-Identifier: Apache-2.0
 
-Usage: python ppa/collect.py <dir containing exact/ fixed/ adaptive/ out dirs> > report.md
+Usage: python ppa/collect.py <area_dir> [<delay_dir>] > report.md
 Each <dir>/<arch>/ holds the files written by ppa/run_arch.sh into ppa/build/<arch>/out.
+<area_dir> is the tapeout setting (SYNTH_STRATEGY "AREA 0"); <delay_dir> is the optional
+timing-driven control experiment (SYNTH_STRATEGY "DELAY 0").
 """
 import json
 import os
 import re
 import sys
+from collections import defaultdict
 
 ARCHS = ["exact", "fixed", "adaptive"]
 NAMES = {"exact": "Exact RCA", "fixed": "Fixed approx (k=8)", "adaptive": "Adaptive (LOD, R=6)"}
@@ -19,6 +22,55 @@ WORKLOADS = ["uniform16", "pixels8", "small256", "audio2048"]
 WL_NAMES = {"uniform16": "uniform 16-bit", "pixels8": "8-bit pixels",
             "small256": "abs N(0,256)", "audio2048": "abs N(0,2048)"}
 PERIOD = 20.0
+
+
+REPAIR_NAME = re.compile(r"^(hold|input|output|fanout|rebuffer|split|wire|max_cap|max_length|load_slew)\d+")
+
+
+def classify(name, ref):
+    r = ref.replace("sky130_fd_sc_hd__", "").replace("sky130_ef_sc_hd__", "")
+    if re.match(r"(tapvpwrvgnd|decap|fill|diode|conb)", r):
+        return "physical"
+    if re.match(r"(df|dl[a-z]*p|sdf|edf)", r) and not r.startswith("dly"):
+        return "flipflop"
+    if name.startswith("clkbuf_") or name.startswith("clkload") or r.startswith("clkinv"):
+        return "clock"
+    if REPAIR_NAME.match(name) or r.startswith(("dlygate", "clkdlybuf", "dlymetal")):
+        return "repair"
+    if re.match(r"^_\d+_$", name):
+        return "logic"
+    return "repair" if r.startswith(("buf", "clkbuf")) else "logic"
+
+
+def load_cells(path):
+    cells = {}
+    for line in read(path).splitlines():
+        t = line.split()
+        if len(t) == 2:
+            cells[t[0]] = t[1]
+    return cells
+
+
+def inst_power(path, cells):
+    """Sum per-instance total power (W) by class."""
+    acc = defaultdict(float)
+    for line in read(path).splitlines():
+        m = re.match(r"^\s*([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+(\S+)\s*$", line)
+        if m and m.group(5) in cells:
+            acc[classify(m.group(5), cells[m.group(5)])] += float(m.group(4))
+    return acc
+
+
+def path_breakdown(path, cells):
+    """Split the critical reg->reg path delay into adder logic / repair buffers / other."""
+    acc = defaultdict(float)
+    txt = read(path)
+    txt = txt[:txt.find("data arrival time")]
+    for m in re.finditer(r"^\s*\d+\s+[\d.]+\s+[\d.]+\s+([\d.]+)\s+[\d.]+\s+[v^]\s+(\S+)/(\w+)\s+\((\S+)\)",
+                         txt, re.M):
+        inst = m.group(2)
+        acc[classify(inst, cells.get(inst, m.group(4)))] += float(m.group(1))
+    return acc
 
 
 def read(path):
@@ -67,6 +119,13 @@ def load(base, arch):
          "ss": parse_path(os.path.join(d, "ss.reg2reg.rpt")),
          "pw_default": parse_power(os.path.join(d, "tt.power.rpt")),
          "pw": {w: parse_power(os.path.join(d, f"vcd_{w}.power.rpt")) for w in WORKLOADS}}
+    cells = load_cells(os.path.join(d, "tt.cells.txt"))
+    r["cells"] = cells
+    r["ipw_default"] = inst_power(os.path.join(d, "tt.inst.rpt"), cells)
+    r["ipw"] = {w: inst_power(os.path.join(d, f"vcd_{w}.inst.rpt"), cells) for w in WORKLOADS}
+    r["path_tt"] = path_breakdown(os.path.join(d, "tt.reg2reg.rpt"), cells)
+    r["path_ss"] = path_breakdown(os.path.join(d, "ss.reg2reg.rpt"), cells)
+    r["n_logic"] = sum(1 for n, c in cells.items() if classify(n, c) == "logic")
     return r
 
 
@@ -74,10 +133,10 @@ def pct(x, ref):
     return f"{100.0 * (x - ref) / ref:+.1f} %" if ref else "n/a"
 
 
-def main(base):
+def main(base, delay_base=None):
     R = {a: load(base, a) for a in ARCHS}
+    D = {a: load(delay_base, a) for a in ARCHS} if delay_base else None
     out = print
-    ex = R["exact"]
 
     out("# Stage 5 — PPA comparison of the three 16-bit adders\n")
     out("All three builds use **identical** LibreLane 3.0.14 settings: the Tiny Tapeout template `src/config.json`")
@@ -148,7 +207,50 @@ def main(base):
             out(f"| {name} | {grp} | " + " | ".join(cells) + " |")
     out("")
 
-    out("## 5. Synthesized cell mix of the combinational logic\n")
+    out("## 5. Adder logic only (flow-inserted buffers removed)\n")
+    out("The flow adds hold-fix delay cells, input/output buffers and a clock tree that differ from build to build")
+    out("(see 'Timing-repair buffers' above). They do not belong to any architecture. The rows below count only")
+    out("the cells Yosys/ABC mapped from the RTL (`_NNN_` instances that are not flip-flops). The path delay is the")
+    out("sum of those cells' delays along the reported critical register-to-register path.\n")
+    out(hdr)
+    row("Adder logic cells (routed)", lambda r: r["n_logic"], "{:d}")
+    for c, lab in (("tt", "tt"), ("ss", "ss, worst")):
+        row(f"Critical path: adder-logic delay, {lab} (ns)", lambda r, c=c: r[f"path_{c}"]["logic"])
+        row(f"Critical path: hold/repair-buffer delay, {lab} (ns)", lambda r, c=c: r[f"path_{c}"]["repair"], delta=False)
+        row(f"Critical path: clock insertion + clk-to-Q, {lab} (ns)",
+            lambda r, c=c: r[f"path_{c}"]["clock"] + r[f"path_{c}"]["flipflop"], delta=False)
+    for name, g in [("vectorless", lambda r: r["ipw_default"])] + [(WL_NAMES[w], lambda r, w=w: r["ipw"][w]) for w in WORKLOADS]:
+        row(f"Adder-logic power, {name} (µW)", lambda r, g=g: g(r)["logic"] * 1e6)
+    row("Repair-buffer power, uniform 16-bit (µW)", lambda r: r["ipw"]["uniform16"]["repair"] * 1e6, delta=False)
+    out("")
+
+    if D:
+        out("## 6. Control experiment: timing-driven synthesis (`SYNTH_STRATEGY DELAY 0`)\n")
+        out("Same wrappers, same flow; only the ABC strategy changes. A difference caused by the architecture should")
+        out("persist here. A difference caused by ABC's area-oriented restructuring should change.\n")
+        out("| Metric | " + " | ".join(NAMES[a] for a in ARCHS) + " |\n|---|---|---|---|")
+
+        def drow(label, f, fmt="{:.2f}", delta=True):
+            vals = [f(D[a]) for a in ARCHS]
+            cells = [fmt.format(v) for v in vals]
+            if delta:
+                cells = [cells[0]] + [f"{c} ({pct(v, vals[0])})" for c, v in zip(cells[1:], vals[1:])]
+            out(f"| {label} | " + " | ".join(cells) + " |")
+        drow("Synthesized combinational area (µm²)", lambda r: r["synth_area"] - r["synth_seq"])
+        drow("Adder logic cells (routed)", lambda r: r["n_logic"], "{:d}")
+        drow("Reg-to-reg data arrival, tt (ns)", lambda r: r["tt"]["arrival"])
+        drow("Critical path: adder-logic delay, tt (ns)", lambda r: r["path_tt"]["logic"])
+        drow("Critical path: adder-logic delay, ss (ns)", lambda r: r["path_ss"]["logic"])
+        drow("Est. f_max, ss (MHz)", lambda r: 1000.0 / (PERIOD - r["ss"]["slack"]))
+        drow("Adder-logic power, vectorless (µW)", lambda r: r["ipw_default"]["logic"] * 1e6)
+        for w in WORKLOADS:
+            drow(f"Adder-logic power, {WL_NAMES[w]} (µW)", lambda r, w=w: r["ipw"][w]["logic"] * 1e6)
+        drow("Setup / hold violations", lambda r: r["m"]["timing__setup_vio__count"] + r["m"]["timing__hold_vio__count"], "{:d}", delta=False)
+        drow("DRC + LVS errors", lambda r: r["m"]["route__drc_errors"] + r["m"].get("magic__drc_error__count", 0)
+             + r["m"].get("design__lvs_error__count", 0), "{:d}", delta=False)
+        out("")
+
+    out("## 7. Synthesized cell mix of the combinational logic\n")
     types = sorted({t for a in ARCHS for t in R[a]["synth_types"] if not re.search(r"df|dl", t)})
     out("| Cell | " + " | ".join(NAMES[a] for a in ARCHS) + " |\n|---|---|---|---|")
     for t in types:
@@ -156,4 +258,4 @@ def main(base):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

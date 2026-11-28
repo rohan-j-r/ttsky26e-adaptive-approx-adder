@@ -12,7 +12,10 @@ have the TT pin interface. IO pins are placed by LibreLane's default placer.
 Copyright (c) 2026 Rohan J Reddy
 SPDX-License-Identifier: Apache-2.0
 
-Usage: python ppa/make_config.py <exact|fixed|adaptive> <out_dir>
+Usage: python ppa/make_config.py <exact|fixed|adaptive> <out_dir> [SYNTH_STRATEGY]
+
+SYNTH_STRATEGY defaults to the tapeout setting ("AREA 0"). "DELAY 0" is the timing-driven
+control experiment.
 """
 import json
 import os
@@ -32,7 +35,7 @@ def load_tt_config():
     return {k: v for k, v in cfg.items() if k != "//"}
 
 
-def main(arch, out_dir):
+def main(arch, out_dir, strategy="AREA 0"):
     os.makedirs(out_dir, exist_ok=True)
     cfg = load_tt_config()
     cfg.update({
@@ -45,6 +48,7 @@ def main(arch, out_dir):
         "VDD_PIN": "VPWR",
         "GND_PIN": "VGND",
         "RT_MAX_LAYER": "met4",
+        "SYNTH_STRATEGY": strategy,
     })
     cfg["VERILOG_FILES"] = ["dir::" + f for f in cfg["VERILOG_FILES"]]
     with open(os.path.join(out_dir, "config.json"), "w") as fh:
@@ -53,4 +57,4 @@ def main(arch, out_dir):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:4])
