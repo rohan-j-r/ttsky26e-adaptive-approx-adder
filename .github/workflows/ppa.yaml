@@ -1,0 +1,62 @@
+name: ppa
+# Stage 5: PPA comparison of the exact, fixed-approximate and adaptive adders.
+# Each architecture is hardened with identical LibreLane settings, then
+# analysed with OpenSTA (reg->reg timing, vectorless and VCD-annotated power).
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
+      - "ppa/**"
+      - ".github/workflows/ppa.yaml"
+
+env:
+  LL_VERSION: "3.0.14"   # same LibreLane version tt-gds-action@ttsky26e uses for sky130A
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [exact, fixed, adaptive]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install LibreLane, Icarus Verilog, numpy
+        run: |
+          pip install "librelane==${LL_VERSION}" numpy
+          sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Harden and analyse ${{ matrix.arch }}
+        env:
+          ARCH: ${{ matrix.arch }}
+          PDK_ROOT: /home/runner/pdk
+        run: bash ppa/run_arch.sh
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ppa-${{ matrix.arch }}
+          path: ppa/build/${{ matrix.arch }}/out/
+
+  report:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ppa-*
+          path: ppa-results
+      - name: Collect
+        run: |
+          mkdir -p r
+          for a in exact fixed adaptive; do mv "ppa-results/ppa-$a" "r/$a"; done
+          python3 ppa/collect.py r > ppa_report.md
+          cat ppa_report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ppa-report
+          path: ppa_report.md

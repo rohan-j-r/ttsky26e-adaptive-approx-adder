@@ -22,3 +22,4 @@ verif/formal/adders*/
 verif/formal/tt_top*/
 verif/tb/*.vvp
 verif/tb/*.log
+ppa/build/
