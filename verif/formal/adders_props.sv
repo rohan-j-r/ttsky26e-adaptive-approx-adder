@@ -117,6 +117,12 @@ module adders_props (
     // F. error bounds of the data-aware adder
     assert (abs_err <= {9'd0, err_bound(l_au)});        // |E| <= 2^k - 2
     assert (abs_err == 18'd0 || abs_x64 < sum_w);       // |E| / S < 2^-6 = 1.5625 %
+
+`ifdef SANITY
+    // Deliberately false: the adaptive adder is NOT exact. The sanity task
+    // expects the solver to find a counterexample.
+    assert ({c_au, s_au} == ref_sum);
+`endif
   end
 
 endmodule

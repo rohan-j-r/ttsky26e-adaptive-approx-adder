@@ -18,7 +18,7 @@ analysis/*.exe
 
 # verification build products
 verif/exhaustive/build/
-verif/formal/adders/
-verif/formal/tt_top/
+verif/formal/adders*/
+verif/formal/tt_top*/
 verif/tb/*.vvp
 verif/tb/*.log

@@ -1,13 +1,22 @@
 # Formal proof of the arithmetic cores for all 2^32 operand pairs.
-# Run:  sby -f adders.sby
+# Run:  sby -f adders.sby          (both tasks: proof + sanity check)
+[tasks]
+prove
+sanity
+
 [options]
-mode prove
-depth 1
+prove: mode prove
+prove: depth 1
+# sanity: a deliberately false property MUST be refuted (guards against vacuous proofs)
+sanity: mode bmc
+sanity: depth 1
+sanity: expect fail
 
 [engines]
 smtbmc yices
 
 [script]
+sanity: read -define SANITY
 read -formal carry_chain.sv exact_adder.sv approx_adder.sv adaptive_classifier.sv adaptive_adder.sv
 read -formal adders_props.sv
 prep -top adders_props

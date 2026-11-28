@@ -43,9 +43,9 @@ jobs:
       - uses: YosysHQ/setup-oss-cad-suite@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Prove arithmetic cores (all 2^32 inputs)
+      - name: Prove arithmetic cores (all 2^32 inputs) + sanity refutation
         run: cd verif/formal && sby -f adders.sby
-      - name: Prove TT bus-interface properties
+      - name: Prove TT bus-interface properties + sanity refutation
         run: cd verif/formal && sby -f tt_top.sby
       - name: Upload proof logs
         if: always()
@@ -53,10 +53,10 @@ jobs:
         with:
           name: formal-logs
           path: |
-            verif/formal/adders/logfile.txt
-            verif/formal/adders/status
-            verif/formal/tt_top/logfile.txt
-            verif/formal/tt_top/status
+            verif/formal/*_prove/logfile.txt
+            verif/formal/*_prove/status
+            verif/formal/*_sanity/logfile.txt
+            verif/formal/*_sanity/status
             verif/formal/*/engine_*/*.vcd
 
   exhaustive:

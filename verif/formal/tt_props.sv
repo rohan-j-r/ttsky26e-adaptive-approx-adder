@@ -62,6 +62,11 @@ module tt_props (
       if (!$past(ui_in[7] & ena, 3) && !$past(ui_in[7] & ena, 2) && !$past(ui_in[7] & ena, 1))
         assert (uio_oe == 8'h00);
     end
+`ifdef SANITY
+    // Deliberately false: the chip does drive the bus during READs. The
+    // sanity task expects the solver to reach such a state.
+    assert (uio_oe == 8'h00);
+`endif
   end
 
 endmodule
