@@ -22,6 +22,7 @@ echo "== LibreLane config"
 python3 ppa/make_config.py "$ARCH" "$B" > /dev/null
 
 echo "== LibreLane ${LL_VERSION} (dockerized)"
+rm -rf "${B}/runs/ppa" && mkdir -p "${B}/runs/ppa"
 python3 -m librelane --docker-no-tty --dockerized --pdk-root "$PDK_ROOT" \
   --run-tag ppa --force-run-dir "${B}/runs/ppa" --hide-progress-bar "${B}/config.json"
 
