@@ -6,7 +6,8 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v
+PROJECT_SOURCES = project.sv carry_chain.sv exact_adder.sv approx_adder.sv \
+                  adaptive_classifier.sv adaptive_adder.sv
 
 ifneq ($(GATES),yes)
 
