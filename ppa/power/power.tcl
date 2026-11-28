@@ -2,12 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # OpenROAD/OpenSTA analysis of one routed PPA build.
-# Environment: LIB, NETLIST, TOP, SPEF, SDC, OUT, and optionally VCD.
+# Environment: LIB, ODB (routed database from LibreLane), SPEF, SDC, OUT, optionally VCD.
 #   - register-to-register critical path (setup, max delay)
 #   - power: vectorless (default activity) or VCD-annotated if VCD is set
+read_db $::env(ODB)
 read_liberty $::env(LIB)
-read_verilog $::env(NETLIST)
-link_design $::env(TOP)
 read_spef $::env(SPEF)
 read_sdc $::env(SDC)
 

@@ -52,7 +52,7 @@ echo "LIB_TT=$LIB_TT"
 
 sta() {  # sta <out-prefix> <lib> <spef> [vcd]
   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:$PWD" -v "$PDK_MNT:$PDK_MNT" -w "$PWD" \
-    -e LIB="$2" -e NETLIST="${F}/nl/${TOP}.nl.v" -e TOP="$TOP" -e SPEF="$3" \
+    -e LIB="$2" -e ODB="${F}/odb/${TOP}.odb" -e SPEF="$3" \
     -e SDC="${F}/sdc/${TOP}.sdc" -e OUT="$1" -e VCD="${4:-}" \
     "$IMAGE" openroad -no_init -exit ppa/power/power.tcl
 }
